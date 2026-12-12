@@ -1,0 +1,12 @@
+{
+  "name": "hebat-al-maydan-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "description": "سيرفر لعبة مناطحة الثيران العمانية",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

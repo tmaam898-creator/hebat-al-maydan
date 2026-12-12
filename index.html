@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة تحكم اللعبة</title>
+<style>
+  :root { --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --txt:#e8eaf0; --mut:#8b93a5; --acc:#4f8cff; --bad:#ff5d5d; --ok:#38c172; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--txt); padding:0 16px 40px; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:16px 0; }
+  h1 { font-size:18px; margin:0; }
+  nav { display:flex; gap:6px; overflow-x:auto; padding-bottom:12px; }
+  nav button { background:var(--card); color:var(--mut); border:1px solid var(--line); padding:8px 14px; border-radius:20px; cursor:pointer; white-space:nowrap; }
+  nav button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .stat b { display:block; font-size:24px; } .stat span { color:var(--mut); font-size:13px; }
+  input, textarea, select { width:100%; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; margin:6px 0 10px; }
+  textarea { min-height:110px; font-family:monospace; direction:ltr; text-align:left; }
+  button.act { background:var(--acc); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font:inherit; }
+  button.bad { background:var(--bad); } button.ok { background:var(--ok); }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .row:last-child { border:0; } .mut { color:var(--mut); font-size:12px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--mut); margin-inline-end:6px; } .dot.on { background:var(--ok); }
+  label.chk { display:flex; gap:8px; align-items:center; margin:6px 0 10px; } label.chk input { width:auto; margin:0; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#000; padding:10px 18px; border-radius:20px; display:none; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+
+<div id="login" class="card" style="margin-top:40px">
+  <h1>🔐 دخول الإدارة</h1>
+  <input id="key" type="password" placeholder="ADMIN_KEY">
+  <button class="act" onclick="login()">دخول</button>
+</div>
+
+<div id="app" class="hide">
+  <header><h1>🎮 لوحة تحكم اللعبة</h1><button class="act bad" onclick="logout()">خروج</button></header>
+  <nav id="tabs"></nav>
+
+  <section id="t-stats"></section>
+  <section id="t-players" class="hide"></section>
+  <section id="t-config" class="hide"></section>
+  <section id="t-updates" class="hide"></section>
+</div>
+<div id="toast"></div>
+
+<script>
+let KEY = localStorage.getItem('adminKey') || '';
+const $ = (id) => document.getElementById(id);
+const toast = (m) => { const t=$('toast'); t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',2200); };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, method='GET', body) {
+  const r = await fetch('/api/admin/' + path, { method, headers: { 'content-type':'application/json', 'x-admin-key': KEY }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(j.error || 'خطأ');
+  return j;
+}
+async function login() { KEY = $('key').value; try { await api('stats'); localStorage.setItem('adminKey', KEY); start(); } catch { toast('المفتاح غلط'); } }
+function logout() { localStorage.removeItem('adminKey'); location.reload(); }
+
+const TABS = { stats:'📊 الإحصائيات', players:'👥 اللاعبين', config:'⚙️ الإعدادات', updates:'🚀 التحديثات' };
+let current = 'stats';
+function start() {
+  $('login').classList.add('hide'); $('app').classList.remove('hide');
+  $('tabs').innerHTML = Object.entries(TABS).map(([k,v]) => `<button data-k="${k}" onclick="show('${k}')">${v}</button>`).join('');
+  show('stats');
+  setInterval(() => { if (current === 'stats') render.stats(); }, 10000);
+}
+function show(k) {
+  current = k;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  Object.keys(TABS).forEach(t => $('t-'+t).classList.toggle('hide', t !== k));
+  render[k]();
+}
+
+const render = {
+  async stats() {
+    const s = await api('stats');
+    $('t-stats').innerHTML = `<div class="grid">
+      <div class="card stat"><b>${s.online}</b><span>متصل الحين</span></div>
+      <div class="card stat"><b>${s.totalPlayers}</b><span>كل اللاعبين</span></div>
+      <div class="card stat"><b>${s.banned}</b><span>محظورين</span></div>
+      <div class="card stat"><b>${esc(s.latestVersion || '—')}</b><span>آخر نسخة</span></div>
+      <div class="card stat"><b>${Math.floor(s.uptimeSec/60)} د</b><span>مدة تشغيل السيرفر</span></div>
+      <div class="card stat"><b>${s.memoryMB} MB</b><span>الذاكرة</span></div></div>
+      <div class="card">وضع الصيانة: <b>${s.maintenance ? '🔴 شغال' : '🟢 مطفي'}</b></div>`;
+  },
+  async players() {
+    const list = await api('players');
+    $('t-players').innerHTML = `<div class="card">` + (list.map(p => `
+      <div class="row"><div><span class="dot ${p.online?'on':''}"></span><b>${esc(p.name)}</b> ${p.banned?'🚫':''}
+        <div class="mut">${esc(p.id)} · v${esc(p.version||'?')}</div></div>
+        <button class="act ${p.banned?'ok':'bad'}" onclick="${p.banned?`unban('${esc(p.id)}')`:`ban('${esc(p.id)}')`}">${p.banned?'فك الحظر':'حظر'}</button></div>`).join('') || '<div class="mut">ما فيه لاعبين للحين</div>') + `</div>`;
+  },
+  async config() {
+    const c = await api('config');
+    $('t-config').innerHTML = `<div class="card">
+      <label class="chk"><input type="checkbox" id="c-maint" ${c.maintenance?'checked':''}> وضع الصيانة (يمنع الدخول)</label>
+      إعلان للاعبين<input id="c-ann" value="${esc(c.announcement)}">
+      قيم اللعبة (JSON) — اللعبة تقراها عند التشغيل بدون تحديث
+      <textarea id="c-vals">${esc(JSON.stringify(c.values, null, 2))}</textarea>
+      <button class="act" onclick="saveConfig()">حفظ</button></div>`;
+  },
+  async updates() {
+    const v = await api('versions');
+    $('t-updates').innerHTML = `<div class="card"><b>نشر تحديث جديد</b>
+      <input id="u-ver" placeholder="رقم النسخة مثل 1.2.0" dir="ltr">
+      <textarea id="u-notes" placeholder="وش الجديد؟" style="direction:rtl;text-align:right;font-family:inherit"></textarea>
+      <input id="u-url" placeholder="رابط التحميل" dir="ltr">
+      <label class="chk"><input type="checkbox" id="u-forced"> تحديث إجباري</label>
+      <button class="act" onclick="publish()">نشر</button></div>
+      <div class="card"><b>النسخ السابقة</b>` + (v.map(x => `<div class="row"><div><b>v${esc(x.version)}</b> ${x.forced?'⚠️ إجباري':''}
+        <div class="mut">${esc(x.notes)}</div></div><span class="mut">${new Date(x.date).toLocaleDateString('ar')}</span></div>`).join('') || '<div class="mut">ما نشرت أي نسخة</div>') + `</div>`;
+  },
+};
+
+async function ban(id) { const reason = prompt('سبب الحظر؟') ; if (reason === null) return; await api('ban','POST',{playerId:id,reason}); toast('تم الحظر'); render.players(); }
+async function unban(id) { await api('unban','POST',{playerId:id}); toast('تم فك الحظر'); render.players(); }
+async function saveConfig() {
+  let values; try { values = JSON.parse($('c-vals').value); } catch { return toast('JSON غلط'); }
+  await api('config','PUT',{ maintenance: $('c-maint').checked, announcement: $('c-ann').value, values }); toast('انحفظ ✅');
+}
+async function publish() {
+  try { await api('versions','POST',{ version:$('u-ver').value, notes:$('u-notes').value, url:$('u-url').value, forced:$('u-forced').checked }); toast('تم النشر 🚀'); render.updates(); }
+  catch (e) { toast(e.message); }
+}
+
+if (KEY) api('stats').then(start).catch(()=>{});
+</script>
+</body>
+</html>
